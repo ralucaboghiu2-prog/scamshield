@@ -136,9 +136,15 @@ $("listen").onclick = async () => {
   if(!spoken) return; $("vstatus").textContent="Loading voice…";
   try{
     const r=await fetch("/api/speak",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:spoken})});
-    if(!r.ok) throw new Error();
+    if(!r.ok){ let m=""; try{ m=(await r.json()).error||""; }catch(e){} throw new Error(m||"Voice failed"); }
     const url=URL.createObjectURL(await r.blob()); const a=$("audio"); a.src=url; await a.play(); $("vstatus").textContent="";
-  }catch(e){ $("vstatus").textContent="Voice isn’t available right now."; }
+  }catch(e){
+    // Fallback: browser voice
+    if("speechSynthesis" in window){
+      speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(spoken));
+      $("vstatus").textContent="Using browser voice (ElevenLabs: "+e.message.slice(0,160)+")";
+    } else { $("vstatus").textContent="Voice error: "+e.message.slice(0,200); }
+  }
 };
 
 // Practice mode

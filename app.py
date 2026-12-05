@@ -66,8 +66,10 @@ def analyze():
 @app.route("/api/speak", methods=["POST"])
 def speak():
     text = (request.get_json(silent=True) or {}).get("text", "").strip()[:800]
-    if not text or not ELEVEN_KEY:
-        return jsonify(error="Voice unavailable."), 400
+    if not text:
+        return jsonify(error="Nothing to read."), 400
+    if not ELEVEN_KEY:
+        return jsonify(error="Server is missing ELEVENLABS_API_KEY."), 500
     try:
         r = requests.post(
             f"https://api.elevenlabs.io/v1/text-to-speech/{ELEVEN_VOICE}",
@@ -75,11 +77,13 @@ def speak():
             json={"text": text, "model_id": "eleven_multilingual_v2"},
             timeout=40,
         )
-        r.raise_for_status()
+        if r.status_code != 200:
+            app.logger.error("elevenlabs %s %s", r.status_code, r.text[:300])
+            return jsonify(error=f"ElevenLabs HTTP {r.status_code}: {r.text[:250]}"), 502
         return Response(r.content, mimetype="audio/mpeg")
-    except Exception:
+    except Exception as e:
         app.logger.exception("speak failed")
-        return jsonify(error="Voice failed."), 502
+        return jsonify(error=f"{type(e).__name__}: {e}"), 502
 
 
 if __name__ == "__main__":
